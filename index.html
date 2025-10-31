@@ -1,0 +1,169 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dogbelts Match-3 Game</title>
+    <style>
+        body { background: #FFFACD url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='20'%3E%3Ctext x='0' y='15' font-family='Arial' font-size='14' fill='%23DEB887'%3Edogbelts%3C/text%3E%3C/svg%3E") repeat; font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        canvas { border: 2px solid #FF69B4; background: linear-gradient(to bottom, #FFE4E1, #FFF0F5); }
+        #score { position: absolute; top: 10px; left: 10px; font-size: 24px; color: #FF1493; }
+    </style>
+</head>
+<body>
+    <div id="score">Score: 0</div>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gridSize = 8;
+        const tileSize = 50;
+        const colors = ['#FF69B4', '#00BFFF', '#FFD700', '#FFA500', '#9370DB']; // Pink, Blue, Gold, Orange, Purple
+        const symbols = ['P', 'B', 'O', 'G', 'D']; // Simplified: Paw, Bow, bone, belt, diamond
+        let board = [];
+        let selected = null;
+        let score = 0;
+
+        function initBoard() {
+            board = [];
+            for (let i = 0; i < gridSize; i++) {
+                board[i] = [];
+                for (let j = 0; j < gridSize; j++) {
+                    board[i][j] = Math.floor(Math.random() * colors.length);
+                }
+            }
+            removeMatches();
+            dropTiles();
+        }
+
+        function drawBoard() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < gridSize; i++) {
+                for (let j = 0; j < gridSize; j++) {
+                    const x = j * tileSize;
+                    const y = i * tileSize;
+                    if (board[i][j] >= 0) {
+                        ctx.fillStyle = colors[board[i][j]];
+                        ctx.fillRect(x, y, tileSize, tileSize);
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.font = '30px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(symbols[board[i][j]], x + tileSize / 2, y + tileSize / 2);
+                    }
+                    if (selected && selected.i === i && selected.j === j) {
+                        ctx.strokeStyle = '#FF0000';
+                        ctx.lineWidth = 3;
+                        ctx.strokeRect(x, y, tileSize, tileSize);
+                    }
+                }
+            }
+        }
+
+        function getMatches() {
+            const matches = [];
+            // Horizontal
+            for (let i = 0; i < gridSize; i++) {
+                for (let j = 0; j < gridSize - 2; j++) {
+                    if (board[i][j] === board[i][j+1] && board[i][j] === board[i][j+2]) {
+                        matches.push({i, j, dir: 'h'});
+                    }
+                }
+            }
+            // Vertical
+            for (let j = 0; j < gridSize; j++) {
+                for (let i = 0; i < gridSize - 2; i++) {
+                    if (board[i][j] === board[i+1][j] && board[i][j] === board[i+2][j]) {
+                        matches.push({i, j, dir: 'v'});
+                    }
+                }
+            }
+            return matches;
+        }
+
+        function removeMatches() {
+            const matches = getMatches();
+            if (matches.length === 0) return false;
+            matches.forEach(match => {
+                if (match.dir === 'h') {
+                    for (let k = 0; k < 3; k++) board[match.i][match.j + k] = -1;
+                } else {
+                    for (let k = 0; k < 3; k++) board[match.i + k][match.j] = -1;
+                }
+                score += 10;
+            });
+            document.getElementById('score').textContent = 'Score: ' + score;
+            return true;
+        }
+
+        function dropTiles() {
+            for (let j = 0; j < gridSize; j++) {
+                let surviving = [];
+                for (let i = 0; i < gridSize; i++) {
+                    if (board[i][j] !== -1) {
+                        surviving.push(board[i][j]);
+                    }
+                }
+                const numNew = gridSize - surviving.length;
+                for (let i = 0; i < numNew; i++) {
+                    board[i][j] = Math.floor(Math.random() * colors.length);
+                }
+                for (let k = 0; k < surviving.length; k++) {
+                    board[numNew + k][j] = surviving[k];
+                }
+            }
+        }
+
+        function swap(i1, j1, i2, j2) {
+            [board[i1][j1], board[i2][j2]] = [board[i2][j2], board[i1][j1]];
+            drawBoard();
+            if (!removeMatches()) {
+                [board[i1][j1], board[i2][j2]] = [board[i2][j2], board[i1][j1]];
+                drawBoard();
+            }
+            dropTiles();
+            while (removeMatches()) {
+                dropTiles();
+            }
+            drawBoard();
+        }
+
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const j = Math.floor(x / tileSize);
+            const i = Math.floor(y / tileSize);
+            if (i >= 0 && i < gridSize && j >= 0 && j < gridSize) {
+                const clicked = {i, j};
+                if (selected) {
+                    if (selected.i === clicked.i && selected.j === clicked.j) {
+                        selected = null;
+                        drawBoard();
+                        return;
+                    }
+                    const di = Math.abs(clicked.i - selected.i);
+                    const dj = Math.abs(clicked.j - selected.j);
+                    if ((di === 1 && dj === 0) || (di === 0 && dj === 1)) {
+                        swap(selected.i, selected.j, clicked.i, clicked.j);
+                        selected = null;
+                        return;
+                    } else {
+                        selected = clicked;
+                        drawBoard();
+                        return;
+                    }
+                } else {
+                    selected = clicked;
+                    drawBoard();
+                }
+            }
+        });
+
+        initBoard();
+        drawBoard();
+    </script>
+</body>
+</html>
